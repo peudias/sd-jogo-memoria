@@ -1,0 +1,49 @@
+package com.sd.client.jogo_memoria;
+
+import com.sd.client.jogo_memoria.Callbacks.ClienteCallback;
+import com.sd.client.jogo_memoria.Fronts.TabuleiroScreen;
+
+import com.sd.common.jogo_memoria.Interfaces.PartidaInterface;
+import com.sd.common.jogo_memoria.Utils.Configuracao;
+import com.sd.common.jogo_memoria.dtos.ResponseDto;
+
+import java.rmi.NotBoundException;
+import java.rmi.RemoteException;
+import java.rmi.registry.LocateRegistry;
+import java.rmi.registry.Registry;
+import javax.swing.SwingUtilities;
+
+public class Application {
+
+    public static void main(String[] args) {
+
+        try {
+
+            Registry registry = LocateRegistry.getRegistry(
+                "localhost",
+                Configuracao.getPortaRecepcaoJogador()
+            );
+
+            PartidaInterface partida = (PartidaInterface)
+                    registry.lookup(Configuracao.getNomeServicoRmi());
+
+            ClienteCallback callback = new ClienteCallback();
+
+            ResponseDto resultado =
+                    partida.entrarNaPartida(callback);
+
+            if(resultado != null){
+                System.out.println("Application::() => " + resultado.getJogador());
+                SwingUtilities.invokeLater(() -> {
+                    new TabuleiroScreen(resultado, partida).setVisible(true);
+                });
+            }
+
+        } catch (NotBoundException | RemoteException error) {
+
+            System.out.println(
+                "Application():: => Erro: " + error.getMessage()
+            );
+        }
+    }
+}

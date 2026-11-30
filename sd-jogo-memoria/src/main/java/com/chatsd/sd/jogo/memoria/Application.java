@@ -8,9 +8,8 @@ public class Application {
 
      public static void main(String[] args) {
 
-         SwingUtilities.invokeLater(() -> {
+        SwingUtilities.invokeLater(() -> {
             new TabuleiroScreen(4).setVisible(true);
         });
-
     }
 }

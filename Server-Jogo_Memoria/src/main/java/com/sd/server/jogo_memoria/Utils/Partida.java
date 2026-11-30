@@ -1,0 +1,13 @@
+package com.sd.server.jogo_memoria.Utils;
+
+import com.sd.common.jogo_memoria.Models.Jogador;
+import com.sd.common.jogo_memoria.Models.Tabuleiro;
+import com.sd.server.jogo_memoria.Services.ServiceTabuleiro;
+
+public class Partida {
+    public static Jogador player_um = null;
+    public static Jogador player_dois = null;
+    
+    public static Tabuleiro tabuleiro;
+    public static ServiceTabuleiro serviceTabuleiro;
+}
