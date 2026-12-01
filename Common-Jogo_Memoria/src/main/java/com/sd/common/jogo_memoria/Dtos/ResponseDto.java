@@ -14,16 +14,40 @@ public class ResponseDto implements Serializable {
     private final EnumIdentificaJogador jogador;
     private final EnumResultadoJogada jogadaResultado;
 
+    private final int acertosJogadorUm;
+    private final int errosJogadorUm;
+
+    private final int acertosJogadorDois;
+    private final int errosJogadorDois;
+
+    private final boolean fimDeJogo;
+    private final EnumIdentificaJogador vencedor;
+
     public ResponseDto(
-        Carta[][] tabuleiro,
-        boolean podeJogar,
-        EnumIdentificaJogador jogador,
-        EnumResultadoJogada jogadaResultado
+            Carta[][] tabuleiro,
+            boolean podeJogar,
+            EnumIdentificaJogador jogador,
+            EnumResultadoJogada jogadaResultado,
+            int acertosJogadorUm,
+            int errosJogadorUm,
+            int acertosJogadorDois,
+            int errosJogadorDois,
+            boolean fimDeJogo,
+            EnumIdentificaJogador vencedor
     ) {
         this.tabuleiro = tabuleiro;
         this.podeJogar = podeJogar;
         this.jogador = jogador;
         this.jogadaResultado = jogadaResultado;
+
+        this.acertosJogadorUm = acertosJogadorUm;
+        this.errosJogadorUm = errosJogadorUm;
+
+        this.acertosJogadorDois = acertosJogadorDois;
+        this.errosJogadorDois = errosJogadorDois;
+
+        this.fimDeJogo = fimDeJogo;
+        this.vencedor = vencedor;
     }
 
     public Carta[][] getTabuleiro() {
@@ -37,8 +61,40 @@ public class ResponseDto implements Serializable {
     public EnumIdentificaJogador getJogador() {
         return jogador;
     }
-    
+
     public EnumResultadoJogada getjogadaResultado() {
         return jogadaResultado;
+    }
+
+    public int getAcertosJogadorUm() {
+        return acertosJogadorUm;
+    }
+
+    public int getErrosJogadorUm() {
+        return errosJogadorUm;
+    }
+
+    public int getJogadasJogadorUm() {
+        return acertosJogadorUm + errosJogadorUm;
+    }
+
+    public int getAcertosJogadorDois() {
+        return acertosJogadorDois;
+    }
+
+    public int getErrosJogadorDois() {
+        return errosJogadorDois;
+    }
+
+    public int getJogadasJogadorDois() {
+        return acertosJogadorDois + errosJogadorDois;
+    }
+
+    public boolean isFimDeJogo() {
+        return fimDeJogo;
+    }
+
+    public EnumIdentificaJogador getVencedor() {
+        return vencedor;
     }
 }

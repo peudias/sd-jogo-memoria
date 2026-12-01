@@ -35,9 +35,15 @@ public class Application {
             if(resultado != null){
                 System.out.println("Application::() => " + resultado.getJogador());
                 SwingUtilities.invokeLater(() -> {
-                    new TabuleiroScreen(resultado, partida).setVisible(true);
+                    TabuleiroScreen tabuleiroScreen = new TabuleiroScreen(resultado, partida);
+                    callback.setTabuleiroScreen(tabuleiroScreen);
+                    tabuleiroScreen.setVisible(true);
                 });
+            } else {
+                System.out.println("Application():: => Conexão recusada. Encerrando cliente...");
+                System.exit(0);
             }
+
 
         } catch (NotBoundException | RemoteException error) {
 

@@ -43,4 +43,16 @@ public class Jogador {
     public void setConectado(boolean conectado) {
         this.conectado = conectado;
     }
+    
+    public void registrarAcerto() {
+        this.qtdAcertos++;
+    }
+
+    public void registrarErro() {
+        this.qtdErros++;
+    }
+
+    public int getQtdJogadas() {
+        return this.qtdAcertos + this.qtdErros;
+    }
 }

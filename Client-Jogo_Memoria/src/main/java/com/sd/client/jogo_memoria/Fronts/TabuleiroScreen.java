@@ -4,7 +4,7 @@ import com.sd.common.jogo_memoria.Enums.EnumResultadoJogada;
 import com.sd.common.jogo_memoria.Interfaces.PartidaInterface;
 import com.sd.common.jogo_memoria.dtos.ResponseDto;
 import com.sd.common.jogo_memoria.Models.Carta;
-
+import com.sd.common.jogo_memoria.Enums.EnumIdentificaJogador;
 import java.awt.GridLayout;
 import java.rmi.RemoteException;
 import javax.swing.BorderFactory;
@@ -16,15 +16,13 @@ import javax.swing.Timer;
 public class TabuleiroScreen extends JFrame {
     
     private final PartidaInterface partida;
-    
+    private boolean partidaEncerrada = false;
     private ResponseDto dto;
     private CartaPanel[][] cartasPanel;
-
     private int primeiraLinha = -1;
     private int primeiraColuna = -1;
     private int segundaLinha = -1;
     private int segundaColuna = -1;
-    
     private boolean aguardando = false;
  
     public TabuleiroScreen(ResponseDto dto, PartidaInterface partida) {
@@ -35,6 +33,7 @@ public class TabuleiroScreen extends JFrame {
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
         criarTabuleiroVisual();
+        atualizarTabuleiro();
 
         pack();
         setLocationRelativeTo(null);
@@ -73,7 +72,7 @@ public class TabuleiroScreen extends JFrame {
     }
     
     private void selecionarCarta(int linha, int coluna) {
-        if (aguardando) {
+        if (aguardando || partidaEncerrada || !dto.isPodeJogar()) {
             return;
         }
 
@@ -82,14 +81,10 @@ public class TabuleiroScreen extends JFrame {
         if (carta.isDescoberto()) {
             return;
         }
-        
+
         if (primeiraLinha == -1) {
             try {
-                ResponseDto resposta = partida.revelarCarta(
-                    linha,
-                    coluna,
-                    dto.getJogador()
-                );
+                ResponseDto resposta = partida.revelarCarta(linha, coluna, dto.getJogador());
 
                 if (resposta == null) {
                     return;
@@ -98,93 +93,78 @@ public class TabuleiroScreen extends JFrame {
                 primeiraLinha = linha;
                 primeiraColuna = coluna;
 
-                this.dto = resposta;
-
-                atualizarTabuleiro();
-
+                atualizarPartida(resposta);
             } catch (RemoteException ex) {
-               System.out.println("TabuleiroScreen():: => Error: " + ex.getMessage());
+                System.out.println("TabuleiroScreen():: => Error: " + ex.getMessage());
             }
 
             return;
         }
-        
+
         if (primeiraLinha == linha && primeiraColuna == coluna) {
             return;
         }
-        
-        EnumResultadoJogada resultado = null;
-        
-         try {
-                ResponseDto resposta = partida.jogada(
-                        primeiraLinha,
-                        primeiraColuna,
-                        linha,
-                        coluna,
-                        dto.getJogador()
-                );
-                
-                if (resposta == null) {
-                    return;
-                }
 
-               this.dto = resposta;
-               
-               resultado = dto.getjogadaResultado();
-               
-               atualizarTabuleiro();
+        try {
+            ResponseDto resposta = partida.jogada(
+                primeiraLinha,
+                primeiraColuna,
+                linha,
+                coluna,
+                dto.getJogador()
+            );
 
-            } catch (RemoteException ex) {
-               System.out.println("TabuleiroScreen():: => Error: " + ex.getMessage());
+            if (resposta == null) {
+                return;
             }
 
-        if (resultado == EnumResultadoJogada.PAR_ENCONTRADO) {
-            primeiraLinha = -1;
-            primeiraColuna = -1;
+            atualizarPartida(resposta);
 
-            try {
-                if (partida.verificarFimDeJogo()) {
-                    JOptionPane.showMessageDialog(
-                        this,
-                        "Parabéns! Você encontrou todas as cartas!",
-                        "Fim de jogo",
-                        JOptionPane.INFORMATION_MESSAGE
-                    );
-                    System.exit(0);
-                }
-            } catch (RemoteException ex) {
-               System.out.println("TabuleiroScreen():: => Error: " + ex.getMessage());
+            if (partidaEncerrada) {
+                return;
             }
-        } else {
-            segundaLinha = linha;
-            segundaColuna = coluna;
 
-            marcarCartasErradas();
+            EnumResultadoJogada resultado = resposta.getjogadaResultado();
 
-            aguardando = true;
+            if (resultado == EnumResultadoJogada.PAR_ENCONTRADO) {
+                primeiraLinha = -1;
+                primeiraColuna = -1;
+            } else if (resultado.equals(EnumResultadoJogada.PAR_NAO_ENCONTRADO)) {
+                segundaLinha = linha;
+                segundaColuna = coluna;
 
-            Timer timer = new Timer(2000, e -> {
-                try {
-                    partida.esconderCartas();
-                    
-                    atualizarTabuleiro();
-                    
-                    cartasPanel[primeiraLinha][primeiraColuna].removerDestaque();
-                    cartasPanel[segundaLinha][segundaColuna].removerDestaque();
-                    
-                    primeiraLinha = -1;
-                    primeiraColuna = -1;
-                    segundaLinha = -1;
-                    segundaColuna = -1;
-                    
-                    aguardando = false;
-                } catch (RemoteException ex) {
-                    System.out.println("TabuleiroScreen():: => Error: " + ex.getMessage());
-                }
-            });
+                marcarCartasErradas();
 
-            timer.setRepeats(false);
-            timer.start();
+                aguardando = true;
+
+                atualizarEstadoBotoes();
+
+                Timer timer = new Timer(2000, e -> {
+                    try {
+                        ResponseDto respostaOcultacao = partida.esconderCartas(dto.getJogador());
+
+                        if (respostaOcultacao == null) {
+                            System.out.println("TabuleiroScreen():: => Ocultação não autorizada");
+                            return;
+                        }
+
+                        primeiraLinha = -1;
+                        primeiraColuna = -1;
+                        segundaLinha = -1;
+                        segundaColuna = -1;
+                        aguardando = false;
+
+                        atualizarPartida(respostaOcultacao);
+                    } catch (RemoteException ex) {
+                        System.out.println("TabuleiroScreen():: => Error: " + ex.getMessage());
+                    }
+                });
+
+                timer.setRepeats(false);
+                timer.start();
+            }
+        } catch (RemoteException ex) {
+            System.out.println("TabuleiroScreen():: => Error: " + ex.getMessage());
         }
     }
     
@@ -210,6 +190,19 @@ public class TabuleiroScreen extends JFrame {
                 }
             }
         }
+        
+        setTitle(
+            dto.getJogador()
+            + " | J1: " + dto.getAcertosJogadorUm()
+            + " | J2: " + dto.getAcertosJogadorDois()
+            + (dto.isFimDeJogo()
+                ? " | Partida encerrada"
+                : dto.isPodeJogar()
+                    ? " | Sua vez de jogar"
+                    : " | Aguarde o outro jogador")
+        );
+        
+        atualizarEstadoBotoes();
     }
     
     private void marcarCartasErradas() {
@@ -217,14 +210,70 @@ public class TabuleiroScreen extends JFrame {
         cartasPanel[segundaLinha][segundaColuna].marcarComoErrada();
     }
     
-//    private void atualizarEstadoBotoes() {
-//        boolean habilitar = dto.isPodeJogar() && !aguardando;
-//
-//        for (int i = 0; i < cartasPanel.length; i++) {
-//            for (int j = 0; j < cartasPanel[i].length; j++) {
-//                cartasPanel[i][j].getBotao().setEnabled(habilitar);
-//            }
-//        }
-//    }
+   private void atualizarEstadoBotoes() {
+        boolean habilitar = dto.isPodeJogar() && !aguardando && !partidaEncerrada && !dto.isFimDeJogo();
+
+        for (int i = 0; i < cartasPanel.length; i++) {
+            for (int j = 0; j < cartasPanel[i].length; j++) {
+                Carta carta = dto.getTabuleiro()[i][j];
+
+                cartasPanel[i][j].getBotao().setEnabled(
+                    habilitar && !carta.isDescoberto()
+                );
+            }
+        }
+    }
+    
+    public void atualizarPartida(ResponseDto dto) {
+        if (dto == null || partidaEncerrada) {
+            return;
+        }
+
+        this.dto = dto;
+        atualizarTabuleiro();
+
+        if (dto.isFimDeJogo()) {
+            exibirResultadoFinal();
+        }
+    }
+    
+    private void exibirResultadoFinal() {
+        if (partidaEncerrada) {
+            return;
+        }
+
+        partidaEncerrada = true;
+        atualizarEstadoBotoes();
+        EnumIdentificaJogador vencedor = dto.getVencedor();
+        String mensagem;
+
+        if (vencedor == null) {
+            mensagem = "A partida terminou empatada!";
+        } else if (vencedor == dto.getJogador()) {
+            mensagem = "Parabéns! Você venceu a partida!";
+        } else {
+            mensagem = "Você perdeu a partida!";
+        }
+
+        mensagem += "\n\nVencedor: " + (vencedor == null ? "EMPATE" : vencedor);
+        mensagem += "\n\n========== JOGADOR 1 ==========";
+        mensagem += "\nJogadas: " + dto.getJogadasJogadorUm();
+        mensagem += "\nAcertos: " + dto.getAcertosJogadorUm();
+        mensagem += "\nErros: " + dto.getErrosJogadorUm();
+        mensagem += "\n\n========== JOGADOR 2 ==========";
+        mensagem += "\nJogadas: " + dto.getJogadasJogadorDois();
+        mensagem += "\nAcertos: " + dto.getAcertosJogadorDois();
+        mensagem += "\nErros: " + dto.getErrosJogadorDois();
+
+        JOptionPane.showMessageDialog(
+            this,
+            mensagem,
+            "Resultado Final",
+            JOptionPane.INFORMATION_MESSAGE
+        );
+
+        dispose();
+        System.exit(0);
+    }
 }
 

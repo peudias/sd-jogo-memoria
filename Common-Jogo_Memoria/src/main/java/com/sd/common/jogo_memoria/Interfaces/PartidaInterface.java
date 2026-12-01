@@ -13,7 +13,7 @@ public interface PartidaInterface extends Remote {
      
     boolean verificarFimDeJogo() throws RemoteException;
      
-    void esconderCartas() throws RemoteException;
+    ResponseDto esconderCartas(EnumIdentificaJogador jogador) throws RemoteException;
     
     ResponseDto jogada(int primeiraLinha, int primeiraColuna, int segundaLinha, int segundaColuna, EnumIdentificaJogador jogador) throws RemoteException;
 }
