@@ -1,5 +1,6 @@
 package com.sd.common.jogo_memoria.dtos;
 
+import java.util.UUID;
 import com.sd.common.jogo_memoria.Enums.EnumIdentificaJogador;
 import com.sd.common.jogo_memoria.Enums.EnumResultadoJogada;
 import com.sd.common.jogo_memoria.Models.Carta;
@@ -8,7 +9,7 @@ import java.io.Serializable;
 public class ResponseDto implements Serializable {
 
     private static final long serialVersionUID = 1L;
-
+    private final UUID sessao;
     private final Carta[][] tabuleiro;
     private final boolean podeJogar;
     private final EnumIdentificaJogador jogador;
@@ -33,21 +34,24 @@ public class ResponseDto implements Serializable {
             int acertosJogadorDois,
             int errosJogadorDois,
             boolean fimDeJogo,
-            EnumIdentificaJogador vencedor
+            EnumIdentificaJogador vencedor,
+            UUID sessao
     ) {
+        this.sessao = sessao;
         this.tabuleiro = tabuleiro;
         this.podeJogar = podeJogar;
         this.jogador = jogador;
         this.jogadaResultado = jogadaResultado;
-
         this.acertosJogadorUm = acertosJogadorUm;
         this.errosJogadorUm = errosJogadorUm;
-
         this.acertosJogadorDois = acertosJogadorDois;
         this.errosJogadorDois = errosJogadorDois;
-
         this.fimDeJogo = fimDeJogo;
         this.vencedor = vencedor;
+    }
+    
+    public UUID getSessao() {
+        return sessao;
     }
 
     public Carta[][] getTabuleiro() {

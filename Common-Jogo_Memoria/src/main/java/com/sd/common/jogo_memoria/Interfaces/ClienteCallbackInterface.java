@@ -9,4 +9,7 @@ public interface ClienteCallbackInterface extends Remote {
     void notificar(String mensagem) throws RemoteException;   
 
     void atualizarPartida(ResponseDto dto) throws RemoteException;
+    
+    void encerrarPartida(String mensagem) throws RemoteException;
+    
 }

@@ -18,9 +18,11 @@ public class Application {
     public static void main(String[] args) {
 
         try {
+            String ipServidor = args.length > 0 ? args[0] : "localhost";
+            System.out.println("Application():: => Conectando ao servidor: " + ipServidor);
 
             Registry registry = LocateRegistry.getRegistry(
-                "localhost",
+                ipServidor,
                 Configuracao.getPortaRecepcaoJogador()
             );
 

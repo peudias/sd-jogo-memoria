@@ -12,6 +12,13 @@ import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.Timer;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import javax.swing.SwingUtilities;
 
 public class TabuleiroScreen extends JFrame {
     
@@ -24,20 +31,35 @@ public class TabuleiroScreen extends JFrame {
     private int segundaLinha = -1;
     private int segundaColuna = -1;
     private boolean aguardando = false;
- 
+    private final UUID sessao;
+    private final EnumIdentificaJogador jogador;
+    private final ScheduledExecutorService monitorConexao = Executors.newSingleThreadScheduledExecutor();
+    
     public TabuleiroScreen(ResponseDto dto, PartidaInterface partida) {
         this.dto = dto;
         this.partida = partida;
 
+        this.sessao = dto.getSessao();
+        this.jogador = dto.getJogador();
+
         setTitle("Jogo da Memória");
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                sairDaPartida();
+            }
+        });
 
         criarTabuleiroVisual();
         atualizarTabuleiro();
 
         pack();
+        setSize(800, 600);
         setLocationRelativeTo(null);
         setResizable(false);
+        iniciarHeartbeat();
     }
     
     private void criarTabuleiroVisual() {
@@ -84,7 +106,12 @@ public class TabuleiroScreen extends JFrame {
 
         if (primeiraLinha == -1) {
             try {
-                ResponseDto resposta = partida.revelarCarta(linha, coluna, dto.getJogador());
+                ResponseDto resposta = partida.revelarCarta(
+                    linha,
+                    coluna,
+                    jogador,
+                    sessao
+                );
 
                 if (resposta == null) {
                     return;
@@ -96,6 +123,7 @@ public class TabuleiroScreen extends JFrame {
                 atualizarPartida(resposta);
             } catch (RemoteException ex) {
                 System.out.println("TabuleiroScreen():: => Error: " + ex.getMessage());
+                encerrarPorDesconexao("Não foi possível comunicar com o servidor");
             }
 
             return;
@@ -111,7 +139,8 @@ public class TabuleiroScreen extends JFrame {
                 primeiraColuna,
                 linha,
                 coluna,
-                dto.getJogador()
+                jogador,
+                sessao
             );
 
             if (resposta == null) {
@@ -140,8 +169,14 @@ public class TabuleiroScreen extends JFrame {
                 atualizarEstadoBotoes();
 
                 Timer timer = new Timer(2000, e -> {
+                    if (partidaEncerrada) {
+                        return;
+                    }
                     try {
-                        ResponseDto respostaOcultacao = partida.esconderCartas(dto.getJogador());
+                        ResponseDto respostaOcultacao = partida.esconderCartas(
+                            jogador,
+                            sessao
+                        );
 
                         if (respostaOcultacao == null) {
                             System.out.println("TabuleiroScreen():: => Ocultação não autorizada");
@@ -157,6 +192,7 @@ public class TabuleiroScreen extends JFrame {
                         atualizarPartida(respostaOcultacao);
                     } catch (RemoteException ex) {
                         System.out.println("TabuleiroScreen():: => Error: " + ex.getMessage());
+                        encerrarPorDesconexao("Não foi possível comunicar com o servidor");
                     }
                 });
 
@@ -165,6 +201,7 @@ public class TabuleiroScreen extends JFrame {
             }
         } catch (RemoteException ex) {
             System.out.println("TabuleiroScreen():: => Error: " + ex.getMessage());
+            encerrarPorDesconexao("Não foi possível comunicar com o servidor");
         }
     }
     
@@ -243,6 +280,7 @@ public class TabuleiroScreen extends JFrame {
         }
 
         partidaEncerrada = true;
+        monitorConexao.shutdownNow();
         atualizarEstadoBotoes();
         EnumIdentificaJogador vencedor = dto.getVencedor();
         String mensagem;
@@ -274,6 +312,75 @@ public class TabuleiroScreen extends JFrame {
 
         dispose();
         System.exit(0);
+    }
+    
+    private void iniciarHeartbeat() {
+        monitorConexao.scheduleWithFixedDelay(() -> {
+            try {
+                boolean conectado = partida.heartbeat(jogador, sessao);
+                if (!conectado) {
+                    SwingUtilities.invokeLater(() -> encerrarPorDesconexao(
+                        "A sessão da partida foi encerrada."
+                    ));
+                }
+            } catch (RemoteException error) {
+                SwingUtilities.invokeLater(() -> encerrarPorDesconexao(
+                    "A conexão com o servidor foi perdida."
+                ));
+            }
+        }, 0, 2, TimeUnit.SECONDS);
+    }
+    
+    
+    public void encerrarPorDesconexao(String mensagem) {
+        if (partidaEncerrada) {
+            return;
+        }
+
+        partidaEncerrada = true;
+        monitorConexao.shutdownNow();
+        atualizarEstadoBotoes();
+
+        JOptionPane.showMessageDialog(
+            this,
+            mensagem,
+            "Partida Encerrada",
+            JOptionPane.WARNING_MESSAGE
+        );
+
+        dispose();
+        System.exit(0);
+    }
+    
+    private void sairDaPartida() {
+        if (partidaEncerrada) {
+            return;
+        }
+
+        partidaEncerrada = true;
+        monitorConexao.shutdownNow();
+        atualizarEstadoBotoes();
+
+        Thread threadSaida = new Thread(() -> {
+            try {
+                partida.sairDaPartida(jogador, sessao);
+            } catch (RemoteException error) {
+                System.out.println("TabuleiroScreen():: => Erro ao informar saída: " + error.getMessage());
+            } finally {
+                SwingUtilities.invokeLater(() -> {
+                    JOptionPane.showMessageDialog(
+                        this,
+                        "A partida foi encerrada pela sua saída.",
+                        "Partida Encerrada",
+                        JOptionPane.INFORMATION_MESSAGE
+                    );
+
+                    dispose();
+                    System.exit(0);
+                });
+            }
+        });
+        threadSaida.start();
     }
 }
 
