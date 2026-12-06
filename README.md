@@ -38,20 +38,7 @@ O sistema implementa um jogo da memória competitivo para dois jogadores, execut
 
 O projeto segue uma arquitetura cliente-servidor com estado centralizado. Não há comunicação direta entre os clientes. O servidor exerce o papel de middleware: recebe solicitações, valida regras, modifica o estado e distribui atualizações.
 
-```mermaid
-flowchart TB
-    C[Common-Jogo_Memoria\nContratos e modelos compartilhados]
-    S[Server-Jogo_Memoria\nEstado oficial e regras]
-    J1[Client-Jogo_Memoria\nJogador 1 / Swing]
-    J2[Client-Jogo_Memoria\nJogador 2 / Swing]
-    C -. dependência Maven .-> S
-    C -. dependência Maven .-> J1
-    C -. dependência Maven .-> J2
-    J1 -->|Chamadas RMI| S
-    J2 -->|Chamadas RMI| S
-    S -->|Callbacks RMI| J1
-    S -->|Callbacks RMI| J2
-```
+![Diagrama — arquitetura](docs/diagramas/arquitetura.png)
 
 | Componente | Responsabilidade |
 |---|---|
@@ -263,27 +250,7 @@ O helper `gerarResponseDto(jogador, resultado)` centraliza a construção do DTO
 
 `partidaIniciada()` verifica a presença e conexão de ambos. `podeJogar()` exige partida iniciada, identidade correspondente ao turno, ausência de bloqueio temporário e partida não finalizada. `sessaoValida()` impede que chamadas de sessões antigas alterem uma nova partida. `alternarTurno()` troca a identidade do jogador atual.
 
-```mermaid
-stateDiagram-v2
-    [*] --> Vazia
-    Vazia --> Aguardando: primeiro cliente
-    Aguardando --> TurnoJ1: segundo cliente
-    TurnoJ1 --> TurnoJ1: acerto
-    TurnoJ2 --> TurnoJ2: acerto
-    TurnoJ1 --> OcultandoJ1: erro
-    TurnoJ2 --> OcultandoJ2: erro
-    OcultandoJ1 --> TurnoJ2: esconderCartas
-    OcultandoJ2 --> TurnoJ1: esconderCartas
-    TurnoJ1 --> Finalizada: último par
-    TurnoJ2 --> Finalizada: último par
-    Finalizada --> Vazia: resultado e limpeza
-    Aguardando --> Cancelada: desconexão
-    TurnoJ1 --> Cancelada: desconexão
-    TurnoJ2 --> Cancelada: desconexão
-    OcultandoJ1 --> Cancelada: desconexão
-    OcultandoJ2 --> Cancelada: desconexão
-    Cancelada --> Vazia: aviso e limpeza
-```
+![Diagrama — estados](docs/diagramas/estados.png)
 
 ### Geração e estados das cartas
 
@@ -311,107 +278,31 @@ Métodos remotos do controller e o monitor de conexões são `synchronized`, ser
 4. `registry.rebind()` registra o serviço `PartidaRemota`.
 5. O processo permanece aguardando chamadas remotas.
 
-```mermaid
-sequenceDiagram
-    participant A as Application Server
-    participant P as Partida
-    participant R as Registry
-    participant S as PartidaController
-    A->>P: reiniciarPartida()
-    A->>R: createRegistry(1099)
-    A->>S: new PartidaController()
-    Note over S: Exportação na porta 1100 e monitor heartbeat
-    A->>R: rebind(PartidaRemota, controller)
-```
+![Diagrama — inicializacao](docs/diagramas/inicializacao.png)
 
 ### 2. Entrada dos jogadores e início
 
 O cliente recebe o IP do servidor por argumento (`args[0]`, com fallback `localhost`). Localiza o serviço, exporta seu callback na porta 1101 e passa a referência remota para `entrarNaPartida`. O primeiro jogador fica bloqueado até receber a atualização disparada pela entrada do segundo.
 
-```mermaid
-sequenceDiagram
-    participant J1 as Cliente 1
-    participant R as Registry
-    participant S as Servidor
-    participant J2 as Cliente 2
-    J1->>R: lookup(PartidaRemota)
-    R-->>J1: stub do servidor
-    J1->>S: entrarNaPartida(callback1)
-    S->>J1: notificar(entrada)
-    S-->>J1: DTO J1, podeJogar=false, UUID1
-    Note over J1: Aguarda adversário
-    J2->>R: lookup(PartidaRemota)
-    R-->>J2: stub do servidor
-    J2->>S: entrarNaPartida(callback2)
-    S->>J2: notificar(entrada)
-    S->>J1: atualizarPartida(DTO J1, podeJogar=true)
-    S-->>J2: DTO J2, podeJogar=false, UUID2
-    Note over J1,J2: Partida iniciada; vez do J1
-```
+![Diagrama — entrada](docs/diagramas/entrada.png)
 
 Se um terceiro cliente tentar entrar, o servidor chama `notificar("A partida já está lotada!")` e retorna `null`. O cliente não abre o tabuleiro e encerra seu processo com `System.exit(0)`. O callback recusado não substitui os registrados.
 
 ### 3. Revelação da primeira carta
 
-```mermaid
-sequenceDiagram
-    participant J1 as Cliente da vez
-    participant S as PartidaController
-    participant T as ServiceTabuleiro
-    participant J2 as Adversário
-    J1->>S: revelarCarta(linha,coluna,jogador,sessao)
-    S->>S: sessaoValida() e podeJogar()
-    S->>T: revelarCarta(linha,coluna)
-    T-->>S: Carta visível
-    S->>J2: atualizarPartida(DTO adversário)
-    S-->>J1: ResponseDto atualizado
-    Note over J1,J2: Ambos visualizam a primeira carta
-```
+![Diagrama — revelacao](docs/diagramas/revelacao.png)
 
 `TabuleiroScreen.selecionarCarta()` armazena localmente as coordenadas da primeira seleção. Não contabiliza uma jogada ainda. O servidor modifica a matriz oficial antes de notificar o adversário por `atualizarAdversario()` e retornar o DTO ao solicitante.
 
 ### 4. Segunda carta e comparação do par
 
-```mermaid
-sequenceDiagram
-    participant J as Cliente da vez
-    participant S as PartidaController
-    participant T as ServiceTabuleiro
-    participant A as Adversário
-    J->>S: jogada(l1,c1,l2,c2,jogador,sessao)
-    S->>S: Validar sessão e turno
-    S->>T: jogada(l1,c1,l2,c2)
-    T->>T: Validar e comparar cartas
-    alt Par encontrado
-        T-->>S: PAR_ENCONTRADO
-        S->>S: registrarAcerto(); manter turno
-    else Par incorreto
-        T-->>S: PAR_NAO_ENCONTRADO
-        S->>S: registrarErro(); bloquear jogadas
-    end
-    S->>A: atualizarPartida(DTO adversário)
-    S-->>J: DTO solicitante com resultado
-```
+![Diagrama — jogada](docs/diagramas/jogada.png)
 
 No acerto, as duas cartas ficam descobertas e o cliente limpa as coordenadas de seleção para iniciar novo par. No erro, ambos os jogadores ficam sem permissão temporariamente. O solicitante destaca o par incorreto em vermelho e inicia seu `javax.swing.Timer` de dois segundos.
 
 ### 5. Ocultação e alternância de turno
 
-```mermaid
-sequenceDiagram
-    participant J1 as Jogador 1
-    participant S as Servidor
-    participant J2 as Jogador 2
-    Note over J1,J2: Par incorreto visível; ambos bloqueados
-    Note over J1: Timer local de 2000 ms
-    J1->>S: esconderCartas(JOGADOR_1, UUID1)
-    S->>S: Validar sessão, turno e bloqueio
-    S->>S: Ocultar cartas não descobertas
-    S->>S: alternarTurno(); liberar bloqueio
-    S->>J2: atualizarPartida(DTO, podeJogar=true)
-    S-->>J1: DTO, podeJogar=false
-    Note over J2: Nova vez habilitada
-```
+![Diagrama — troca turno](docs/diagramas/troca-turno.png)
 
 A ordem é essencial: ocultar, alternar o turno, liberar o bloqueio e somente depois gerar/enviar os DTOs. Se o callback fosse enviado antes da liberação, o adversário continuaria com os botões desabilitados.
 
@@ -419,23 +310,7 @@ A ordem é essencial: ocultar, alternar o turno, liberar o bloqueio e somente de
 
 O controller atualiza os contadores antes de consultar o fim do jogo. A regra de vitória usa apenas acertos; erros não desempatarão a partida.
 
-```mermaid
-sequenceDiagram
-    participant J as Autor do último par
-    participant S as Servidor
-    participant A as Adversário
-    J->>S: jogada(...)
-    S->>S: Descobrir último par e registrarAcerto()
-    S->>S: verificarFimDeJogo(); identificarVencedor()
-    S->>S: Gerar DTO final do solicitante
-    S->>A: atualizarPartida(DTO final)
-    Note over A: Agenda diálogo de resultado na EDT
-    S->>S: limparPartida(); reiniciarPartida()
-    S-->>J: DTO final preservado
-    Note over J: Exibe resultado final
-    Note over J,A: Cada cliente fecha após OK
-    Note over S: Disponível para nova partida
-```
+![Diagrama — resultado](docs/diagramas/resultado.png)
 
 Exemplo para oito pares: jogador 1 com cinco acertos e três erros fez oito jogadas; jogador 2 com três acertos e quatro erros fez sete jogadas. O jogador 1 vence por 5 × 3.
 
@@ -445,19 +320,7 @@ A limpeza descarta jogadores, callbacks, UUIDs e timestamps; cria outro tabuleir
 
 `TabuleiroScreen` usa `DO_NOTHING_ON_CLOSE` e intercepta `windowClosing` via `WindowAdapter`. O método local `sairDaPartida()` bloqueia a interface, interrompe heartbeat e solicita a saída em thread separada.
 
-```mermaid
-sequenceDiagram
-    participant J as Cliente que fechou a janela
-    participant S as Servidor
-    participant A as Adversário
-    J->>S: sairDaPartida(jogador,sessao)
-    S->>S: sessaoValida()
-    S->>J: encerrarPartida(mensagem)
-    S->>A: encerrarPartida(mensagem)
-    S->>S: limparPartida()
-    S-->>J: retorno void
-    Note over J,A: Aviso local e encerramento após OK
-```
+![Diagrama — saida](docs/diagramas/saida.png)
 
 O cliente que solicitou saída apresenta seu próprio aviso e ignora callbacks duplicados graças a `partidaEncerrada`. O adversário recebe aviso pelo callback. Se a conexão já estiver indisponível, a tentativa de notificação pode falhar; a limpeza é executada em `finally` quando as chamadas retornam ou lançam exceção.
 
@@ -471,24 +334,7 @@ RMI não garante uma notificação imediata quando uma JVM desaparece. O projeto
 - Falhas nas chamadas de atualização ao adversário também podem disparar o encerramento.
 - Se o cliente receber `false` no heartbeat ou capturar `RemoteException`, apresenta um aviso local, desde que seu processo e interface ainda estejam ativos.
 
-```mermaid
-sequenceDiagram
-    participant J1 as Cliente 1
-    participant S as Servidor / Monitor
-    participant J2 as Cliente 2
-    J1->>S: heartbeat(J1,UUID1)
-    S-->>J1: true
-    J2->>S: heartbeat(J2,UUID2)
-    S-->>J2: true
-    Note over J1: Conexão perdida
-    J2->>S: heartbeat(J2,UUID2)
-    S-->>J2: true
-    Note over S: 10 s sem sinal do J1; verificação periódica
-    S->>S: encerrarPorDesconexao(J1)
-    S--xJ1: Tentativa de aviso pode falhar
-    S->>J2: encerrarPartida(mensagem)
-    S->>S: limparPartida()
-```
+![Diagrama — heartbeat](docs/diagramas/heartbeat.png)
 
 O tempo nominal de detecção é de aproximadamente 10–12 segundos desde o último heartbeat, se o monitor não estiver bloqueado. Não há garantia de entrega a um computador desconectado ou processo encerrado. Um cliente totalmente indisponível não pode receber uma notificação remota.
 
@@ -579,16 +425,7 @@ Exemplo de topologia (os dois primeiros IPs foram utilizados na configuração d
 | PC 2 | 192.168.1.2 | `Client.jar` | 1101 |
 | PC 3 | 192.168.1.30 | `Client.jar` | 1101 |
 
-```mermaid
-flowchart TB
-    S[PC 1 - Servidor\n192.168.1.17\n1099 e 1100]
-    J1[PC 2 - Cliente\n192.168.1.2\n1101]
-    J2[PC 3 - Cliente\n192.168.1.30\n1101]
-    J1 -->|Métodos RMI| S
-    J2 -->|Métodos RMI| S
-    S -->|Callbacks| J1
-    S -->|Callbacks| J2
-```
+![Diagrama — rede](docs/diagramas/rede.png)
 
 1. Em cada computador, execute `ipconfig` para obter o IPv4 do adaptador ativo e `java -version` para conferir o Java.
 2. Verifique a conectividade entre servidor e clientes usando `ping`. A ausência de resposta ICMP não prova que a comunicação TCP falha.
