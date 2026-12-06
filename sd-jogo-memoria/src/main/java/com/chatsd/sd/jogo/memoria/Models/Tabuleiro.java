@@ -27,6 +27,9 @@ public class Tabuleiro {
 
         List<Integer> cartas = new ArrayList<>();
 
+        // Cada valor é inserido duas vezes para garantir
+        // a formação dos pares necessários para a partida.
+
         for (int i = 1; i <= totalPares; i++) {
             cartas.add(i);
             cartas.add(i);
@@ -36,6 +39,8 @@ public class Tabuleiro {
             cartas.add(0);
         }
 
+        // Embaralha as cartas para evitar posições previsíveis
+        // e permitir diferentes combinações a cada partida.
         Collections.shuffle(cartas);
 
         int indice = 0;
