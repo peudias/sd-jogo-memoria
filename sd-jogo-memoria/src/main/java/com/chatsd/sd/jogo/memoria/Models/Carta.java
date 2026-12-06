@@ -12,6 +12,8 @@ public class Carta {
         this.value = value;
         this.descoberto = false;
         this.coringa = value == 0;
+        // Mantém o estado de coringa consistente sempre
+        // que o valor da carta é atualizado.
         this.visivel = false;
     }
 
